@@ -1,1 +1,84 @@
-
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>下一節課</title>
+<meta name="claude:search" content="高中課表提醒網頁，自動依照現在時間顯示正在上的課和下一節課，並倒數距離上課還有幾分鐘。下方列出今天整天的課程，目前節次會被標示出來。黑板綠配色的課表倒數工具。">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E9EFE9;--ink:#1D2B24;--soft:#5E6F66;--board:#2E5E4A;--chalk:#F4F7F2;--bell:#E0A400;--line:#C9D5CC;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121A16;--ink:#E4ECE6;--soft:#93A69B;--board:#1F4535;--chalk:#F4F7F2;--bell:#F2C230;--line:#2A3A32}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121A16;--ink:#E4ECE6;--soft:#93A69B;--board:#1F4535;--chalk:#F4F7F2;--bell:#F2C230;--line:#2A3A32}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+.clock{color:var(--soft);font-size:15px;margin:0 0 12px}
+.board{background:var(--board);color:var(--chalk);border-radius:18px 18px 6px 6px;padding:22px 20px 18px;border-bottom:10px solid #8A6A45}
+.board p{margin:0}
+.lead{font-size:15px;opacity:.8}
+.subj{font-size:clamp(30px,9vw,44px);font-weight:900;line-height:1.2;margin:6px 0 2px!important}
+.meta{font-size:15px;opacity:.85}
+.count{margin-top:16px!important;font-size:18px}
+.count b{color:var(--bell);font-size:30px;font-variant-numeric:tabular-nums}
+.now{margin-top:14px;padding:12px 14px;border-left:4px solid var(--bell);background:color-mix(in srgb,var(--board) 10%,transparent);border-radius:0 8px 8px 0;font-size:15px}
+h2{font-size:17px;margin:26px 0 8px}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:3.2em 6.6em 1fr;gap:6px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:15px;align-items:baseline}
+li .t{color:var(--soft);font-variant-numeric:tabular-nums;font-size:13px}
+li.done{opacity:.45}
+li.cur{background:color-mix(in srgb,var(--bell) 22%,transparent);border-radius:6px;font-weight:700}
+li.nx{font-weight:700}
+.empty{color:var(--soft)}
+</style>
+</head>
+<body>
+<main>
+<p class="clock" id="clock"></p>
+<section class="board" aria-live="polite">
+<p class="lead" id="lead"></p>
+<p class="subj" id="subj"></p>
+<p class="meta" id="meta"></p>
+<p class="count" id="count"></p>
+</section>
+<div class="now" id="now" hidden></div>
+<h2 id="dayTitle">今天的課</h2>
+<ol id="list"></ol>
+</main>
+<script>
+const P=[["第一節","08:10","09:00"],["第二節","09:10","10:00"],["第三節","10:10","11:00"],["第四節","11:10","12:00"],["第五節","13:00","13:50"],["第六節","13:55","14:45"],["第七節","15:00","15:50"],["第八節","16:00","16:50"]];
+const S={
+1:["體育 (姜傑倫)","數學乙 (張瀚翔)","族群、性別與國家的歷史 (王湘慧)","族群、性別與國家的歷史 (王湘慧)","英文作文 (高洧琳)","英語文 (高洧琳)","數學乙 (張瀚翔)","英文輔 (高洧琳)"],
+2:["多元選修A","多元選修A","數學乙 (張瀚翔)","健康與護理 (蔡季蓉)","現代社會與經濟 (許緯誠)","國語文 (龍美雯)","藝術生活 (黎玥岑)","數學輔 (張瀚翔)"],
+3:["多元選修B","多元選修B","國語文 (龍美雯)","國語文 (龍美雯)","團體活動時間 (高洧琳)","團體活動時間","團體活動時間",""],
+4:["全民國防教育 (劉恩君)","國語文 (龍美雯)","現代社會與經濟 (許緯誠)","現代社會與經濟 (許緯誠)","英語文 (高洧琳)","空間資訊科技 (李雅文)","空間資訊科技 (李雅文)","國文輔 (龍美雯)"],
+5:["空間資訊科技 (李雅文)","體育 (姜傑倫)","英文作文 (高洧琳)","數學乙 (張瀚翔)","族群、性別與國家的歷史 (王湘慧)","彈性學習時間","彈性學習時間",""]};
+const W="日一二三四五六";
+const m=s=>{const[h,mi]=s.split(":");return h*60+ +mi};
+const split=s=>{const r=s.match(/^(.*?)\s*\((.*)\)$/);return r?[r[1],r[2]]:[s,""]};
+const $=id=>document.getElementById(id);
+function nextAfter(d,mins){for(let k=0;k<8;k++){const dd=(d+k)%7;if(!S[dd])continue;for(let i=0;i<8;i++){if(!S[dd][i])continue;if(k>0||m(P[i][1])>mins)return{k,dd,i}}mins=-1}}
+function fmt(min){const h=Math.floor(min/60),r=min%60;return h?`${h} 小時 ${r} 分`:`${r} 分`}
+function tick(){
+const n=new Date(),d=n.getDay(),mins=n.getHours()*60+n.getMinutes(),sec=n.getSeconds();
+$("clock").textContent=`星期${W[d]}　${String(n.getHours()).padStart(2,"0")}:${String(n.getMinutes()).padStart(2,"0")}`;
+let cur=-1;if(S[d])P.forEach((p,i)=>{if(S[d][i]&&mins>=m(p[1])&&mins<m(p[2]))cur=i});
+const nx=nextAfter(d,mins),[sub,tea]=split(S[nx.dd][nx.i]);
+$("lead").textContent=nx.k===0?`下一節・${P[nx.i][0]}`:`下次上課・星期${W[nx.dd]} ${P[nx.i][0]}`;
+$("subj").textContent=sub;
+$("meta").textContent=`${P[nx.i][1]} – ${P[nx.i][2]}${tea?"　"+tea+" 老師":""}`;
+if(nx.k===0){const t=(m(P[nx.i][1])-mins)*60-sec,mm=Math.floor(t/60);
+$("count").innerHTML=mm>=60?`還有 <b>${fmt(mm)}</b>`:`還有 <b>${mm}:${String(t%60).padStart(2,"0")}</b> 上課`}else $("count").textContent="今天的課已經結束了";
+const nb=$("now");if(cur>=0){const[cs]=split(S[d][cur]);nb.hidden=false;nb.textContent=`現在：${P[cur][0]} ${cs}，${P[cur][2]} 下課（還有 ${m(P[cur][2])-mins} 分）`}else nb.hidden=true;
+const L=$("list");L.innerHTML="";
+if(!S[d]){$("dayTitle").textContent="今天沒有課";return}
+$("dayTitle").textContent=`星期${W[d]}的課`;
+P.forEach((p,i)=>{if(!S[d][i])return;const li=document.createElement("li");const[a,b]=split(S[d][i]);
+li.innerHTML=`<span>${p[0].slice(1)}</span><span class="t">${p[1]}–${p[2]}</span><span>${a}${b?` <small style="color:var(--soft);font-weight:400">${b}</small>`:""}</span>`;
+if(i===cur)li.className="cur";else if(mins>=m(p[2]))li.className="done";else if(nx.k===0&&i===nx.i)li.className="nx";L.appendChild(li)});
+}
+tick();setInterval(tick,1000);
+</script>
+</body>
+</html>
